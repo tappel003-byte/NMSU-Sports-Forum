@@ -96,15 +96,18 @@ async function cfbd<T>(env: Env, path: string): Promise<T> {
   return (await res.json()) as T;
 }
 
-async function upsert(env: Env, p: PlayerUpsert): Promise<'added' | 'updated' | 'same'> {
+/** Adds or updates an imported player (football from CollegeFootballData, men's basketball from CollegeBasketballData).
+ *  A status a member set by hand (Signed, Enrolled) is never pushed back to "committed" by a later import. */
+export async function upsert(env: Env, p: PlayerUpsert, sport = 'fb'): Promise<'added' | 'updated' | 'same'> {
   const t = now();
   const existing = await first<PlayerUpsert & { id: number }>(env, 'SELECT * FROM players WHERE source_key = ?', p.source_key);
   if (!existing) {
     await run(env, `INSERT INTO players (sport, kind, source, source_key, name, position, class_year, school, hometown, stars, rating, ranking, status, other_school, created_at, updated_at)
-                    VALUES ('fb', ?, 'cfbd', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      p.kind, p.source_key, p.name, p.position, p.class_year, p.school, p.hometown, p.stars, p.rating, p.ranking, p.status, p.other_school, t, t);
+                    VALUES (?, ?, 'cfbd', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      sport, p.kind, p.source_key, p.name, p.position, p.class_year, p.school, p.hometown, p.stars, p.rating, p.ranking, p.status, p.other_school, t, t);
     return 'added';
   }
+  if (['signed', 'enrolled'].includes(existing.status) && p.status === 'committed') p = { ...p, status: existing.status };
   const fields = ['kind', 'position', 'school', 'hometown', 'stars', 'rating', 'ranking', 'status', 'other_school'] as const;
   const changed = fields.filter((f) => existing[f] !== p[f]);
   if (!changed.length) return 'same';

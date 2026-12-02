@@ -9,6 +9,7 @@ import { expireBanProposals } from './lib/moderation';
 import { runAutoTopics } from './lib/topics';
 import { refreshRecentSeasons, runCfbdFootballHistory, runHistoryImport } from './lib/history';
 import { runRosterImport } from './lib/rosters';
+import { runCbbdHistory, syncCbbdDaily } from './lib/cbbd';
 
 /** Every 30 minutes: sync schedules, run the game-day lifecycle and deliver bookmark reminders. */
 export async function frequentJobs(env: Env): Promise<void> {
@@ -20,7 +21,10 @@ export async function frequentJobs(env: Env): Promise<void> {
   let budget = 18;
   budget -= await runRosterImport(env, 8).catch((e) => { console.error('roster import', e); return 0; });
   budget -= await runHistoryImport(env, Math.min(8, budget)).then((r) => r.fetched).catch((e) => { console.error('history import', e); return 0; });
-  await runCfbdFootballHistory(env, Math.min(6, budget)).catch((e) => console.error('football history', e));
+  budget -= await runCfbdFootballHistory(env, Math.min(6, budget)).catch((e) => { console.error('football history', e); return 0; });
+  // Men's basketball (CollegeBasketballData): daily recruits/portal/current season, then a few history calls per run.
+  await syncCbbdDaily(env).catch((e) => console.error('basketball daily', e));
+  await runCbbdHistory(env, Math.min(8, budget)).catch((e) => console.error('basketball history', e));
   const due = await all<{ id: number; user_id: number; post_id: number; note: string | null; thread_id: number; title: string }>(env,
     `SELECT b.id, b.user_id, b.post_id, b.note, p.thread_id, t.title FROM bookmarks b JOIN posts p ON p.id = b.post_id JOIN threads t ON t.id = p.thread_id
       WHERE b.reminded = 0 AND b.remind_at IS NOT NULL AND b.remind_at <= ?`, now());
