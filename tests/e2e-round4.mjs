@@ -942,10 +942,9 @@ try {
   await reg.selectOption('select[aria-label="Year"]', 'all');
   await reg.waitForSelector('.year-head');
   const heads = await reg.$$eval('.year-head', (els) => els.map((e) => e.textContent));
-  const thisYear = new Date().getUTCFullYear();
-  check('Recruiting opens on the current year; "All years" sorts every class newest first with year headings',
+  check('Recruits open on the newest class; "All years" sorts every class newest first with year headings',
     JSON.stringify(allYears.years) === '[2027,2026,2025]' && allYears.players.map((p) => p.name).join() === 'Newer Recruit,Middle Recruit,Older Recruit'
-    && byDefault.year === thisYear && byDefault.players.every((p) => p.class_year === thisYear) && defaultShown === String(thisYear)
+    && byDefault.year === 2027 && byDefault.players.every((p) => p.class_year === 2027) && defaultShown === '2027'
     && JSON.stringify(heads) === JSON.stringify(['Class of 2027', 'Class of 2026', 'Class of 2025']),
     JSON.stringify({ years: allYears.years, def: byDefault.year, defaultShown, heads }));
 
