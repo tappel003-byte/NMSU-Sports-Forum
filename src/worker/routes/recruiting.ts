@@ -24,9 +24,11 @@ recruiting.get('/players', async (c) => {
   if (sport && sport in SPORT_BY_KEY) { where += ' AND p.sport = ?'; params.push(sport); }
   // Years on file for the year dropdown (for the chosen tab and sport, before the year filter).
   const years = (await all<{ y: number }>(c.env, `SELECT DISTINCT p.class_year AS y FROM players p WHERE ${where} AND p.class_year IS NOT NULL ORDER BY y DESC`, ...params)).map((r) => r.y);
-  // Opens on the current year (or the newest year on file if the current year has nobody); "all" shows every year.
+  // Recruits open on the newest class (the one being signed now); the portal opens on the current year
+  // (or the newest year on file if the current year has nobody). "all" shows every year.
   const thisYear = new Date().getUTCFullYear();
-  const year = yearParam === 'all' ? null : Number(yearParam) || (years.includes(thisYear) ? thisYear : years[0] ?? null);
+  const defaultYear = kind === 'portal' && years.includes(thisYear) ? thisYear : years[0] ?? null;
+  const year = yearParam === 'all' ? null : Number(yearParam) || defaultYear;
   if (year) { where += ' AND p.class_year = ?'; params.push(year); }
   // Newest class first; within a year, highest-rated first, then by name. Players with no year go last.
   const rows = await all(c.env,

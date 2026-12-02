@@ -12,7 +12,7 @@ Open items for NMSU Sports Forum, newest decisions first. Check items off (or de
   5. Set `MAIL_FROM` (e.g. `NMSU Sports Forum <noreply@nmsusportsforum.com>`) in `wrangler.jsonc` vars; deploy; test "Forgot your password?".
 
 ## Waiting on the owner
-- [ ] **Recruits tab default year**: it opens on the current year (2026). Should Recruits open on the class being recruited now (2027) instead? Transfer portal stays on the current year.
+- [x] **Recruits tab default year**: opens on the newest class (owner, Dec 2026). Transfer portal opens on the current year.
 - [ ] **Permission email to NM State** (Athletics Communications + University Archives): drafted in chat, on hold. Would allow importing past schedules and rosters for every sport, and offers members' help with their missing media guides.
 
 ## Check on the live site
