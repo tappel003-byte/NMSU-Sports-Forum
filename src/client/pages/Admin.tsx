@@ -619,13 +619,57 @@ function RosterPhotos() {
   );
 }
 
+type HelpRequest = { id: number; username: string; user_id: number | null; contact: string | null; note: string | null; created_at: number; matched: string | null };
+
+/** Locked-out members asking for a reset link: check it's them, create the link, send it to their contact, mark done. */
+function SigninHelpRequests() {
+  const { toast } = useApp();
+  const { data, reload } = useApi<{ requests: HelpRequest[] }>('/admin/signin-help');
+  const [link, setLink] = useState<{ username: string; url: string; contact: string | null } | null>(null);
+  if (!data) return <Loading />;
+  const makeLink = async (r: HelpRequest) => {
+    try {
+      const res = await api<{ link: string }>(`/admin/members/${r.user_id}/reset-link`, { method: 'POST' });
+      setLink({ username: r.matched ?? r.username, url: res.link, contact: r.contact });
+    } catch (err) { toast((err as Error).message); }
+  };
+  const done = async (r: HelpRequest) => {
+    try { await api(`/admin/signin-help/${r.id}/done`, { method: 'POST' }); reload(); } catch (err) { toast((err as Error).message); }
+  };
+  return (
+    <section className="card">
+      <div className="section-head"><h2>Sign-in help</h2><span className="small muted">{data.requests.length} waiting</span></div>
+      <div className="card-pad small muted" style={{ paddingTop: 0 }}>Members who are locked out. Make sure it's really them (you know their number, or check with them), create a reset link, send it to them, then mark done. The contact they left is deleted when you mark done.</div>
+      {data.requests.length ? data.requests.map((r) => (
+        <div key={r.id} className="card-pad stack" style={{ borderTop: '1px solid var(--line)', gap: 6 }}>
+          <div><strong>{r.matched ?? r.username}</strong> <span className="small muted">· {timeAgo(r.created_at)}</span>
+            {!r.user_id && <span className="chip gray" style={{ marginLeft: 6 }}>No member with that username</span>}</div>
+          {r.contact && <div className="small">Reach them at: <strong>{r.contact}</strong></div>}
+          {r.note && <div className="small">"{r.note}"</div>}
+          <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
+            {r.user_id && <button className="btn small" onClick={() => makeLink(r)}>Create reset link</button>}
+            <button className="btn small secondary" onClick={() => done(r)}>Mark done</button>
+          </div>
+        </div>
+      )) : <div className="empty">Nobody is waiting for help.</div>}
+      {link && (
+        <Modal title={`Reset link for ${link.username}`} onClose={() => setLink(null)}>
+          <p className="small">Send this to {link.contact ? <strong>{link.contact}</strong> : 'them'}. It works once and expires in 3 days.</p>
+          <input className="input" readOnly value={link.url} onFocus={(e) => e.target.select()} aria-label="Reset link" />
+          <div className="row" style={{ marginTop: 10 }}><button className="btn small" onClick={() => { void navigator.clipboard?.writeText(link.url); toast('Link copied.'); }}>Copy link</button></div>
+        </Modal>
+      )}
+    </section>
+  );
+}
+
 export function Admin() {
   const { me, pulse } = useApp();
   const isAdmin = me?.role === 'admin';
   if (!isAdmin && me?.role !== 'moderator') return <ErrorState error="Moderators only." />;
   // Moderators get the moderation tools; running the site (invitations, sports data, settings) stays with admins.
   const tabs = isAdmin
-    ? [['', 'Overview'], ['invites', 'Invitations'], ['members', 'Members'], ['reports', 'Reports'], ['approvals', 'Approvals'], ['bans', 'Bans & appeals'], ['data', 'Sports data'], ['rosters', 'Roster photos'], ['settings', 'Settings'], ['log', 'Log']]
+    ? [['', 'Overview'], ['invites', 'Invitations'], ['members', 'Members'], ['reports', 'Reports'], ['approvals', 'Approvals'], ['bans', 'Bans & appeals'], ['data', 'Sports data'], ['rosters', 'Roster photos'], ['signin-help', 'Sign-in help'], ['settings', 'Settings'], ['log', 'Log']]
     : [['', 'Reports'], ['members', 'Members'], ['approvals', 'Approvals'], ['bans', 'Bans & appeals'], ['rosters', 'Roster photos'], ['log', 'Log']];
   return (
     <div className="stack">
@@ -646,6 +690,7 @@ export function Admin() {
         <Route path="settings" element={<SettingsTab />} />
         <Route path="log" element={<Log />} />
         <Route path="rosters" element={<RosterPhotos />} />
+        <Route path="signin-help" element={<SigninHelpRequests />} />
       </Routes>
     </div>
   );

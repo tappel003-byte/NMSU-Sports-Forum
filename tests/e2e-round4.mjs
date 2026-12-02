@@ -437,12 +437,15 @@ try {
   const allMembers = (await api(admin, '/admin/members')).body.members;
   const firstId = Math.min(...allMembers.map((m) => m.id));
   const laterId = allMembers.find((m) => m.username === 'RickFromTailgate').id;
-  await api(admin, '/admin/settings', { method: 'PUT', body: { founding_limit: '2' } });
+  await api(admin, '/admin/settings', { method: 'PUT', body: { founding_limit: '2', founding_until: '2099-01-01' } });
   const capped = (await badgeOf(firstId)) && !(await badgeOf(laterId));
   await api(admin, '/admin/settings', { method: 'PUT', body: { founding_limit: '', founding_until: '2020-01-01' } });
   const pastDeadline = !(await badgeOf(firstId));
+  // A deadline in the future: everyone who joined counts (the default deadline, Thanksgiving 2026, has passed for test members created today).
+  await api(admin, '/admin/settings', { method: 'PUT', body: { founding_limit: '1000', founding_until: '2099-01-01' } });
+  const withinDeadline = await badgeOf(laterId);
   await api(admin, '/admin/settings', { method: 'PUT', body: { founding_limit: '', founding_until: '' } });
-  check('Founding Member goes to the first members who join by the deadline, up to the limit (defaults: Thanksgiving, 30)', capped && pastDeadline && (await badgeOf(laterId)));
+  check('Founding Member goes to the first members who join by the deadline, up to the limit (defaults: Thanksgiving, 30)', capped && pastDeadline && withinDeadline, JSON.stringify({ capped, pastDeadline, withinDeadline }));
 
   // ---------- Invitation links: clear reasons, and clipped links still work ----------
   const fresh = (await api(admin, '/admin/invites', { body: { note: 'clip test' } })).body.link;
@@ -1036,6 +1039,37 @@ try {
   check('Every decision is recorded in the audit history with its reason', needed.every((a) => actions.has(a)) && log.find((l) => l.action === 'restore_post').detail === 'Hot take, not trolling.', needed.filter((a) => !actions.has(a)).join(', '));
   check('The log view leaves out routine housekeeping (approvals, settings, invites) and keeps details short',
     !['approve_post', 'update_settings', 'create_invite'].some((a) => actions.has(a)) && log.every((l) => !l.detail || l.detail.length <= 80), [...actions].join(', '));
+  // ---------- Sign-in help: a locked-out member asks the admins; an admin sends a reset link; done clears their contact ----------
+  const lockedOut = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
+  await lockedOut.goto(BASE + '/forgot');
+  await lockedOut.fill('#hu', 'FlagHappy');
+  await lockedOut.fill('#hc', '575-555-0142');
+  await lockedOut.fill('#hn', 'Lost my phone');
+  await lockedOut.click('button:has-text("Send to the admins")');
+  await lockedOut.waitForSelector('text=The admins have your request');
+  const unknown = await api(lockedOut, '/auth/help', { body: { username: 'NobodyByThatName', contact: 'nobody@example.com' } });
+  const adminNote = (await api(admin, '/notifications')).body.notifications?.some((n) => /Sign-in help: FlagHappy/.test(n.text));
+  const memberView = await api(reg, '/admin/signin-help');
+  await admin.goto(BASE + '/admin/signin-help');
+  await admin.waitForSelector('text=575-555-0142');
+  const helpCard = await admin.textContent('section.card:has-text("Sign-in help")');
+  await admin.locator('.card-pad.stack:has-text("575-555-0142") button:has-text("Create reset link")').click();
+  const resetUrl = await admin.inputValue('input[aria-label="Reset link"]');
+  await lockedOut.goto(resetUrl.replace(/^https?:\/\/[^/]+/, BASE));
+  await lockedOut.fill('#np', 'brand-new-password-42');
+  await lockedOut.fill('#nc', 'brand-new-password-42');
+  await lockedOut.click('button:has-text("Save password and sign in")');
+  await lockedOut.waitForURL(BASE + '/');
+  const signedInAs = (await api(lockedOut, '/me')).body.me?.username;
+  await admin.click('.modal button[aria-label="Close"], .modal .btn.ghost').catch(() => {});
+  await admin.keyboard.press('Escape');
+  await admin.locator('.card-pad.stack:has-text("575-555-0142") button:has-text("Mark done")').click();
+  await admin.waitForSelector('text=575-555-0142', { state: 'detached' });
+  const stillListed = (await api(admin, '/admin/signin-help')).body.requests.map((r) => r.username);
+  check('Sign-in help: a locked-out member asks the admins, an admin creates the reset link from the request, it works, and marking done removes it',
+    adminNote && memberView.status === 403 && /Lost my phone/.test(helpCard ?? '') && unknown.status === 200 && signedInAs === 'FlagHappy'
+    && !stillListed.includes('FlagHappy') && stillListed.includes('NobodyByThatName'),
+    JSON.stringify({ adminNote, member: memberView.status, signedInAs, stillListed }));
 } catch (e) {
   check('Unexpected error', false, e.stack?.split('\n').slice(0, 3).join(' | '));
 } finally {

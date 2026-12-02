@@ -399,8 +399,12 @@ try {
 
   const bm = await api(member, `/posts/${(await api(member, `/threads/${threadId}`)).body.posts[0].id}/bookmark`, { body: { bookmarked: true, note: 'read later', remind_at: Date.now() - 1000 } });
   const cron = await fetch(`${BASE}/__scheduled?cron=*/30+*+*+*+*`);
-  await new Promise((r) => setTimeout(r, 1500));
-  const notes = (await api(member, '/notifications')).body.notifications;
+  // The 30-minute job runs the outside-data imports before reminders; wait for it (up to 20 seconds).
+  let notes = [];
+  for (let i = 0; i < 40 && !notes.some((n) => n.type === 'reminder'); i++) {
+    await new Promise((r) => setTimeout(r, 500));
+    notes = (await api(member, '/notifications')).body.notifications;
+  }
   check('Scheduled job runs and delivers bookmark reminders', bm.status === 200 && cron.status === 200 && notes.some((n) => n.type === 'reminder'));
   const daily = await fetch(`${BASE}/__scheduled?cron=17+9+*+*+*`);
   check('Daily housekeeping job runs', daily.status === 200);

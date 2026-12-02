@@ -138,7 +138,7 @@ export function Forgot() {
   return (
     <AuthShell title="Reset your password">
       {!emailEnabled ? (
-        <div className="note-box small">Password reset emails aren't turned on for this forum yet. Ask any administrator to create a reset link for you. They can send it to you by text or email.</div>
+        <SigninHelp />
       ) : sent ? (
         <div className="note-box small">If that email belongs to a member, a reset link is on its way. It expires in one hour.</div>
       ) : (
@@ -148,8 +148,32 @@ export function Forgot() {
           <button className="btn block" disabled={busy}>Send reset link</button>
         </form>
       )}
+      {emailEnabled && <details className="small" style={{ marginTop: 12 }}><summary>Not getting the email?</summary><SigninHelp /></details>}
       <p className="small" style={{ textAlign: 'center' }}><Link to="/login">Back to sign in</Link></p>
     </AuthShell>
+  );
+}
+
+/** Locked out: ask the admins for a reset link. They check it's you and send the link to the contact you leave. */
+function SigninHelp() {
+  const [f, setF] = useState({ username: '', contact: '', note: '' });
+  const [sent, setSent] = useState(false);
+  const { error, busy, submit } = useSubmit(async () => {
+    await api('/auth/help', { body: { username: f.username, contact: f.contact, note: f.note || null } });
+    setSent(true);
+  });
+  if (sent) return <div className="note-box small">Thanks! The admins have your request. One of them will check it's you and send a reset link to the phone number or email you gave.</div>;
+  const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value });
+  return (
+    <form onSubmit={submit}>
+      <p className="small muted" style={{ marginTop: 0 }}>Locked out? Send a request to the forum's admins. They'll send you a link to choose a new password.</p>
+      <div className="field"><label htmlFor="hu">Your username</label><input id="hu" className="input" autoComplete="username" value={f.username} onChange={set('username')} required /></div>
+      <div className="field"><label htmlFor="hc">How can we reach you?</label><input id="hc" className="input" value={f.contact} onChange={set('contact')} required placeholder="Phone number or email" />
+        <span className="hint">Only the admins see this, and it's deleted once you're back in.</span></div>
+      <div className="field"><label htmlFor="hn">Anything else? <span className="muted">(optional)</span></label><input id="hn" className="input" value={f.note} onChange={set('note')} placeholder="e.g. I'm Pojo from the group text" /></div>
+      {error && <div className="error-box" style={{ marginBottom: 12 }}>{error}</div>}
+      <button className="btn block" disabled={busy}>{busy ? 'Sending…' : 'Send to the admins'}</button>
+    </form>
   );
 }
 
