@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import type { AppEnv } from '../env';
 import { clientIp, createSession, destroySession, liftExpiredSuspension, rateLimit, requireUser } from '../auth';
-import { first, getSetting, logMod, run } from '../db';
+import { all, first, getSetting, logMod, notify, run } from '../db';
 import { emailEnabled, sendEmail } from '../email';
 import { fileAppeal } from './community';
 import { HttpError, DAY, hashPassword, now, parse, passwordSchema, randomToken, sha256, usernameSchema, verifyPassword, linkToken } from '../util';
@@ -200,6 +200,23 @@ auth.post('/forgot', async (c) => {
   }
   // Same response either way so the endpoint can't be used to discover member emails.
   return c.json({ ok: true, emailEnabled: emailEnabled(c.env) });
+});
+
+/** Locked out and no email reset: ask the admins for a reset link. Same answer whether or not the username exists. */
+auth.post('/help', async (c) => {
+  await rateLimit(c.env, `help:${clientIp(c)}`, 3, 3_600_000);
+  const body = parse(z.object({
+    username: z.string().trim().min(2, 'enter your username').max(40),
+    contact: z.string().trim().min(5, 'add a phone number or email so an admin can reach you').max(120),
+    note: z.string().trim().max(300).optional().nullable(),
+  }), await c.req.json());
+  const u = await first<{ id: number; username: string }>(c.env, "SELECT id, username FROM users WHERE lower(username) = lower(?) AND status != 'deleted'", body.username.replace(/^@/, ''));
+  const t = now();
+  await run(c.env, 'INSERT INTO signin_help (username, user_id, contact, note, created_at) VALUES (?, ?, ?, ?, ?)',
+    body.username.replace(/^@/, ''), u?.id ?? null, body.contact, body.note || null, t);
+  const admins = await all<{ id: number }>(c.env, "SELECT id FROM users WHERE role = 'admin' AND status = 'active'");
+  for (const a of admins) await notify(c.env, a.id, 'signin_help', `Sign-in help: ${u?.username ?? body.username} can't get in and asked for a reset link.`, '/admin/signin-help');
+  return c.json({ ok: true });
 });
 
 auth.post('/reset', async (c) => {

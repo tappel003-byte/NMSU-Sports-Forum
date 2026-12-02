@@ -518,3 +518,18 @@ const LOG_SQL = `SELECT l.id, l.action, l.target_type, l.target_id, l.created_at
 admin.get('/log', async (c) => {
   return c.json({ log: await all(c.env, LOG_SQL, 200) });
 });
+
+// ---------- Sign-in help requests (locked-out members asking for a reset link) ----------
+
+admin.get('/signin-help', requireAdmin, async (c) => {
+  const rows = await all<{ id: number; username: string; user_id: number | null; contact: string | null; note: string | null; created_at: number; matched: string | null }>(c.env,
+    `SELECT h.id, h.username, h.user_id, h.contact, h.note, h.created_at, u.username AS matched
+       FROM signin_help h LEFT JOIN users u ON u.id = h.user_id WHERE h.status = 'open' ORDER BY h.created_at LIMIT 100`);
+  return c.json({ requests: rows });
+});
+
+admin.post('/signin-help/:id{[0-9]+}/done', requireAdmin, async (c) => {
+  // Done: the contact they left is no longer needed, so it's cleared.
+  await run(c.env, "UPDATE signin_help SET status = 'done', contact = NULL, done_by = ?, done_at = ? WHERE id = ?", c.get('user').id, now(), Number(c.req.param('id')));
+  return c.json({ ok: true });
+});
