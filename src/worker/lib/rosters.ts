@@ -75,7 +75,7 @@ export function parseCfbdRoster(json: unknown): (RosterRow & { key: string })[] 
   });
 }
 
-async function save(env: Env, sport: string, season: number, source: 'cfbd' | 'wikipedia' | 'espn', sourceUrl: string | null, rows: (RosterRow & { key: string })[]) {
+export async function saveRoster(env: Env, sport: string, season: number, source: 'cfbd' | 'wikipedia' | 'espn' | 'cbbd', sourceUrl: string | null, rows: (RosterRow & { key: string })[]) {
   if (!rows.length) return 0;
   const t = now();
   // A player already on that season's roster (from any source, or added by a member) is never added twice.
@@ -134,7 +134,7 @@ async function refreshCurrentRosters(env: Env, season: number): Promise<number> 
   for (const r of ESPN_ROSTERS) {
     try {
       const res = await fetch(`${base}/apis/site/v2/sports/${r.path}/teams/${r.team}/roster`, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(15_000) });
-      if (res.ok) await save(env, r.sport, season, 'espn', null, parseEspnRoster(await res.json()));
+      if (res.ok) await saveRoster(env, r.sport, season, 'espn', null, parseEspnRoster(await res.json()));
       else ok = false;
     } catch { ok = false; }
   }
@@ -161,7 +161,7 @@ export async function runRosterImport(env: Env, budget: number): Promise<number>
         if (!res.ok) {
           await setSetting(env, 'cfbd_last_error', `${new Date().toISOString()} roster ${y}: ${res.status} ${(await res.text()).slice(0, 200)}`);
           if (res.status !== 400 && res.status !== 404) break; // outage or limit: try again next run
-        } else await save(env, 'fb', y, 'cfbd', null, parseCfbdRoster(await res.json()));
+        } else await saveRoster(env, 'fb', y, 'cfbd', null, parseCfbdRoster(await res.json()));
       } catch (e) {
         await setSetting(env, 'cfbd_last_error', `${new Date().toISOString()} roster ${y}: ${String(e).slice(0, 200)}`);
         break;
@@ -184,7 +184,7 @@ export async function runRosterImport(env: Env, budget: number): Promise<number>
         if (json.parse?.wikitext) {
           const url = `https://en.wikipedia.org/wiki/${encodeURIComponent((json.parse.title ?? title).replace(/ /g, '_'))}`;
           const rows = parseWikiRoster(json.parse.wikitext).map((r) => ({ ...r, key: r.name.toLowerCase() }));
-          await save(env, team.sport, y, 'wikipedia', url, rows);
+          await saveRoster(env, team.sport, y, 'wikipedia', url, rows);
           // Older seasons: the same page also has every game, which ESPN doesn't.
           if (y < (WIKI_GAMES_BEFORE[team.sport] ?? 0)) {
             const games = parseWikiSchedule(json.parse.wikitext, team.sport);

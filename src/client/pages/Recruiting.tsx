@@ -43,7 +43,7 @@ export function Recruiting() {
         <div>
           <div className="eyebrow">Recruiting &amp; transfer portal</div>
           <h1>Who's coming, who's going</h1>
-          <p className="small muted" style={{ margin: 0 }}>Football recruits and portal moves update automatically each day. Members add everything else and share tweets on each player's card.</p>
+          <p className="small muted" style={{ margin: 0 }}>Football and men's basketball recruits and portal moves update automatically each day. Members add everything else and share tweets on each player's card.</p>
         </div>
         {me && <button className="btn" onClick={() => setAdding(true)}><Plus size={16} /> Add a player</button>}
       </div>

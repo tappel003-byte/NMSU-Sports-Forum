@@ -82,3 +82,11 @@ The route for older non-revenue history is NM State Athletics' permission (draft
 
 ## Where the free automatic sources end (Nov 2026)
 All of the above are imported. Wikipedia has no NM State softball, soccer or volleyball articles, few women's basketball seasons, and only short pre-1931 football season pages. Further history needs media guides (all-time letterwinner lists), NMSU yearbooks/The Round Up, or NM State's permission.
+
+## Men's basketball from CollegeBasketballData.com — added Dec 2026
+Same key as CollegeFootballData (`CFBD_API_KEY`), same shared allowance (free tier: 1,000 calls/month for football and basketball together; the import keeps 150 in reserve). Men's basketball only (no women's or other sports). `src/worker/lib/cbbd.ts`.
+- One-time history, a few calls per 30-minute run: games 1949–2001 (ESPN covers 2001–02 on), rosters 2002–03 on, player season stats 2004–05 on, AP Top 25 peak/final per season 1949 on, NBA draft picks 2001 on, transfer portal cycles 2021 on, ranked recruits 2007 on.
+- Daily: recruits and transfer portal (one call each, all cycles), this season's roster, stats and AP poll.
+- Shown in the Time Machine (AP line and draft line on the season card; "Season leaders" table per game) and on Recruiting.
+- Not used: betting lines and team ratings (not history), older box scores (only from 2005; ESPN already covers those games).
+- Imports never undo a Signed or Enrolled status a member set on a recruit (football too).

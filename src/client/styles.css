@@ -726,3 +726,5 @@ label.btn.disabled { opacity: .6; pointer-events: none; }
 :root[data-theme='dark'] .year-head { color: var(--text); }
 .tweet-photo { display: block; width: 100%; max-height: 360px; object-fit: cover; border-radius: var(--radius-sm); margin-top: 8px; }
 .player-photo { object-fit: cover; object-position: top; padding: 0; }
+.stats-table td, .stats-table th { white-space: nowrap; }
+.stats-table td:first-child { white-space: normal; }

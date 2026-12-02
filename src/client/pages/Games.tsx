@@ -300,24 +300,31 @@ function AddSeasonRoster({ sport }: { sport: string }) {
 
 function TmGames({ sport, season }: { sport: string; season: string }) {
   const { data, error, reload } = useApi<{ games: (GameItem & { posts: number; chats: number })[]; summary: SeasonSummary | null;
-    official: { roster: string; schedule: string; label: string } | null; media_guides: string }>(`/time-machine?sport=${sport}&season=${season}`);
+    official: { roster: string; schedule: string; label: string } | null; media_guides: string; extras: SeasonExtras | null }>(`/time-machine?sport=${sport}&season=${season}`);
   if (error) return <ErrorState error={error} retry={reload} />;
   if (!data) return <Loading />;
   const sm = data.summary;
+  const ex = data.extras;
+  const pollLine = ex?.poll ? `AP Top 25: ranked ${ex.poll.weeks_ranked} week${ex.poll.weeks_ranked === 1 ? '' : 's'}, as high as #${ex.poll.peak}${ex.poll.final ? `, finished #${ex.poll.final}` : ''}` : null;
+  const draftLines = (ex?.draft ?? []).map((d) => `${d.name}: ${d.round ? `round ${d.round}` : ''}${d.overall ? `, #${d.overall} overall` : ''}${d.pro_team ? `, ${d.pro_team}` : ''}`);
   return (
     <>
-    {sm && (
+    {(sm || pollLine || draftLines.length > 0) && (
       <section className="card card-pad season-summary">
-        <div className="season-record">{sm.record}</div>
+        {sm?.record && <div className="season-record">{sm.record}</div>}
         <div className="small">
-          {[sm.conf_record && `${sm.conf_record} conference`, sm.conf_standing && `${sm.conf_standing} ${sm.conference ? `in the ${sm.conference.replace(/ Conference$/, '')}` : ''}`.trim(),
+          {sm && [sm.conf_record && `${sm.conf_record} conference`, sm.conf_standing && `${sm.conf_standing} ${sm.conference ? `in the ${sm.conference.replace(/ Conference$/, '')}` : ''}`.trim(),
             !sm.conf_record && !sm.conf_standing && sm.conference].filter(Boolean).join(' · ')}
         </div>
-        {sm.coach && <div className="small">Coach: <strong>{sm.coach}</strong></div>}
-        {sm.postseason && <div className="small">Postseason: {sm.postseason}</div>}
-        {sm.source === 'wikipedia' && sm.source_url && <div className="tiny muted" style={{ marginTop: 4 }}>Season record from <a href={sm.source_url} target="_blank" rel="noopener noreferrer">Wikipedia</a> (CC BY-SA).</div>}
+        {sm?.coach && <div className="small">Coach: <strong>{sm.coach}</strong></div>}
+        {sm?.postseason && <div className="small">Postseason: {sm.postseason}</div>}
+        {pollLine && <div className="small">{pollLine}</div>}
+        {draftLines.length > 0 && <div className="small">NBA Draft {Number(season.slice(0, 4)) + 1}: {draftLines.join(' · ')}</div>}
+        {sm?.source === 'wikipedia' && sm.source_url && <div className="tiny muted" style={{ marginTop: 4 }}>Season record from <a href={sm.source_url} target="_blank" rel="noopener noreferrer">Wikipedia</a> (CC BY-SA).{pollLine || draftLines.length ? ' Poll and draft from CollegeBasketballData.com.' : ''}</div>}
+        {!sm && (pollLine || draftLines.length > 0) && <div className="tiny muted" style={{ marginTop: 4 }}>From CollegeBasketballData.com.</div>}
       </section>
     )}
+    {(ex?.leaders.length ?? 0) > 0 && <SeasonLeaders rows={ex!.leaders} />}
     <div className="row tm-links small" style={{ flexWrap: 'wrap', gap: 14 }}>
       {data.official && <a href={data.official.roster} target="_blank" rel="noopener noreferrer">Official {data.official.label} roster ↗</a>}
       {data.official && <a href={data.official.schedule} target="_blank" rel="noopener noreferrer">Official {data.official.label} schedule ↗</a>}
@@ -344,6 +351,31 @@ function TmGames({ sport, season }: { sport: string; season: string }) {
   );
 }
 
+type SeasonExtras = {
+  poll: { peak: number | null; final: number | null; weeks_ranked: number } | null;
+  draft: { name: string; round: number | null; pick: number | null; overall: number | null; pro_team: string | null }[];
+  leaders: { name: string; position: string | null; games: number; points: number; rebounds: number | null; assists: number | null; fg_pct: number | null; three_pct: number | null; ft_pct: number | null }[];
+};
+
+/** Season stat leaders (per game), as an accordion like the roster. */
+function SeasonLeaders({ rows }: { rows: SeasonExtras['leaders'] }) {
+  const per = (v: number) => v.toFixed(1);
+  return (
+    <section className="card">
+      <details className="roster-acc" open>
+        <summary className="section-head"><h2>Season leaders</h2><span className="small muted">per game</span></summary>
+        <div className="table-scroll"><table className="simple stats-table"><thead><tr><th>Player</th><th>G</th><th>PTS</th><th>REB</th><th>AST</th></tr></thead><tbody>
+          {rows.map((r) => (
+            <tr key={r.name}><td>{r.name}{r.position ? <span className="tiny muted"> {r.position}</span> : null}</td><td>{r.games}</td>
+              <td><strong>{per(r.points / r.games)}</strong></td><td>{r.rebounds == null ? '–' : per(r.rebounds / r.games)}</td><td>{r.assists == null ? '–' : per(r.assists / r.games)}</td></tr>
+          ))}
+        </tbody></table></div>
+        <div className="card-pad tiny muted">From CollegeBasketballData.com.</div>
+      </details>
+    </section>
+  );
+}
+
 type SeasonSummary = { season: number; record: string | null; conf_record: string | null; conf_standing: string | null; conference: string | null;
   postseason: string | null; coach: string | null; source: string; source_url: string | null };
 type RosterPlayer = { id: number; name: string; jersey: string | null; position: string | null; class_year: string | null; height: string | null; weight: number | null; hometown: string | null; edited: boolean; locked: boolean };
@@ -352,7 +384,7 @@ const EMPTY_PLAYER = { name: '', jersey: '', position: '', class_year: '', heigh
 /** Season roster as an accordion: imported players plus anything members add or fix (e.g. from media guides). */
 function TmRoster({ sport, season }: { sport: string; season: string }) {
   const { me, toast } = useApp();
-  const { data, reload } = useApi<{ players: RosterPlayer[]; sources: { cfbd: boolean; espn: boolean; wikipedia: string | null; members: boolean }; official_url: string; official_label: string | null }>(`/time-machine/roster?sport=${sport}&season=${season}`);
+  const { data, reload } = useApi<{ players: RosterPlayer[]; sources: { cfbd: boolean; cbbd?: boolean; espn: boolean; wikipedia: string | null; members: boolean }; official_url: string; official_label: string | null }>(`/time-machine/roster?sport=${sport}&season=${season}`);
   const [editing, setEditing] = useState<number | 'new' | null>(null);
   const [f, setF] = useState(EMPTY_PLAYER);
   const [busy, setBusy] = useState(false);
@@ -436,7 +468,7 @@ function TmRoster({ sport, season }: { sport: string; season: string }) {
         )}
         <div className="card-pad small"><a href={data.official_url} target="_blank" rel="noopener noreferrer">Official {data.official_label ? `${data.official_label} ` : ''}roster on nmstatesports.com ↗</a>{!data.official_label && <span className="tiny muted"> (pick the season there)</span>}</div>
         <div className="card-pad tiny muted" style={{ paddingTop: 0 }}>
-          {[data.sources.espn && 'This season\'s roster from ESPN.', data.sources.cfbd && 'Football rosters from CollegeFootballData.com.',
+          {[data.sources.espn && 'This season\'s roster from ESPN.', data.sources.cfbd && 'Football rosters from CollegeFootballData.com.', data.sources.cbbd && 'Roster from CollegeBasketballData.com.',
             data.sources.wikipedia && <>From <a href={data.sources.wikipedia} target="_blank" rel="noopener noreferrer">Wikipedia</a> (CC BY-SA).</>,
             data.sources.members && 'Some players added or corrected by members.'].filter(Boolean).map((x, i) => <span key={i}>{x} </span>)}
         </div>
